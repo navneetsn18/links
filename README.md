@@ -1,36 +1,45 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Index
 
-## Getting Started
+A personal link page. Public index, private admin, optional per-link passwords.
 
-First, run the development server:
+## Pages
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+| Route | Access | Purpose |
+| --- | --- | --- |
+| `/` | Public | The link index. Locked entries show a password prompt instead of a URL. |
+| `/admin` | Password | Edit identity, links, ordering and per-link passwords. |
+| `/hash-gen` | Public | Turns a password into the `ADMIN_PASSWORD_HASH` value. |
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## How access works
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+`ADMIN_PASSWORD_HASH` holds a scrypt hash in the form `scrypt:<salt>:<key>`.
+Signing in verifies the typed password against it and sets an httpOnly cookie
+containing an HMAC keyed by that hash, so the cookie is only derivable on the
+server and rotating the hash invalidates every existing session.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Per-link passwords are hashed the same way. A locked link's URL is stripped on
+the server before the page renders, so it is never present in the HTML.
 
-## Learn More
+The hash generator is public on purpose: a hash grants no access by itself, and
+only someone who can set environment variables on the project can make one count.
 
-To learn more about Next.js, take a look at the following resources:
+## Setup
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+1. `npm install`
+2. Create a Vercel Blob store and link it to the project.
+3. `vercel env pull .env.local`
+4. Visit `/hash-gen`, generate a hash, add it as `ADMIN_PASSWORD_HASH`.
+5. `npm run dev`
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Without `BLOB_READ_WRITE_TOKEN` the site renders seed content and saving is
+disabled, which keeps a fresh clone runnable.
 
-## Deploy on Vercel
+## Storage
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+All site content lives in one private Blob object, `site-data.json`. Private
+access means the secret URLs and password hashes are not readable over a public
+blob URL. Admin saves overwrite it directly, so edits are live without a redeploy.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Stack
+
+Next.js App Router, Tailwind v4, shadcn/ui, Vercel Blob, scrypt from `node:crypto`.
