@@ -18,6 +18,15 @@ function Index({ children }: { children: string }) {
   );
 }
 
+function Note({ text }: { text: string }) {
+  if (!text) return null;
+  return (
+    <span className="mt-1 block whitespace-pre-line wrap-break-word text-sm text-muted-foreground">
+      {text}
+    </span>
+  );
+}
+
 export function LinkRow({
   link,
   index,
@@ -40,11 +49,7 @@ export function LinkRow({
           <span className="block truncate text-base font-medium tracking-tight">
             {link.label}
           </span>
-          {link.note ? (
-            <span className="mt-1 block truncate text-sm text-muted-foreground">
-              {link.note}
-            </span>
-          ) : null}
+          <Note text={link.note} />
         </span>
         <ArrowUpRight className="size-4 self-center text-muted-foreground transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-signal" />
       </a>
@@ -111,11 +116,7 @@ function LockedRow({ link, number }: { link: PublicLink; number: string }) {
           <span className="block truncate text-base font-medium tracking-tight text-muted-foreground">
             {link.label}
           </span>
-          {link.note ? (
-            <span className="mt-1 block truncate text-sm text-muted-foreground">
-              {link.note}
-            </span>
-          ) : null}
+          <Note text={link.note} />
         </span>
         <span className="label-mono flex items-center gap-1.5 self-center text-signal">
           <Lock className="size-3.5" />
