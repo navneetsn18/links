@@ -6,6 +6,7 @@ export type StoredLink = {
   passwordHash?: string;
   expiresAt?: string;
   archived?: boolean;
+  hidden?: boolean;
 };
 
 export type PublicLink = {
@@ -35,13 +36,13 @@ export function isLinkArchived(
   return Boolean(link.archived) || isLinkExpired(link, now);
 }
 
-/** Strips archived/expired links, and strips URL and hash from locked links. */
+/** Strips hidden, archived, and expired links, and strips URL and hash from locked links. */
 export function toPublicLinks(
   links: StoredLink[],
   now: Date = new Date(),
 ): PublicLink[] {
   return links
-    .filter((link) => !isLinkArchived(link, now))
+    .filter((link) => !link.hidden && !isLinkArchived(link, now))
     .map((link) => ({
       id: link.id,
       label: link.label,

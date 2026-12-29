@@ -44,7 +44,7 @@ test("locked links never expose their URL or hash to the client", () => {
   assert.equal(JSON.stringify(locked).includes("scrypt"), false);
 });
 
-test("archived and expired links are excluded from public links", () => {
+test("hidden, archived, and expired links are excluded from public links", () => {
   const now = new Date("2026-12-29T12:00:00.000Z");
   const links = [
     { id: "live", label: "Live", url: "https://example.com/live", note: "" },
@@ -69,12 +69,20 @@ test("archived and expired links are excluded from public links", () => {
       note: "",
       archived: true,
     },
+    {
+      id: "hidden",
+      label: "Hidden",
+      url: "https://example.com/hidden",
+      note: "",
+      hidden: true,
+    },
   ];
 
   assert.equal(isLinkArchived(links[0], now), false);
   assert.equal(isLinkArchived(links[1], now), false);
   assert.equal(isLinkArchived(links[2], now), true);
   assert.equal(isLinkArchived(links[3], now), true);
+  assert.equal(isLinkArchived(links[4], now), false);
 
   const visible = toPublicLinks(links, now);
   assert.deepEqual(

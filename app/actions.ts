@@ -12,7 +12,7 @@ import {
   rateLimit,
   verifyPassword,
 } from "@/lib/auth";
-import { isLinkArchived } from "@/lib/links";
+import { isLinkArchived, isLinkExpired } from "@/lib/links";
 import { readData, writeData, type LinkItem, type SiteData } from "@/lib/site-data";
 
 async function clientKey(scope: string): Promise<string> {
@@ -56,6 +56,7 @@ export type LinkDraft = {
   removePassword: boolean;
   expiresAt: string;
   archived: boolean;
+  hidden: boolean;
 };
 
 export type SiteDraft = {
@@ -114,6 +115,7 @@ export async function saveSite(draft: SiteDraft): Promise<ActionState> {
       ...(passwordHash ? { passwordHash } : {}),
       ...(expiresAt ? { expiresAt } : {}),
       ...(row.archived ? { archived: true } : {}),
+      ...(row.hidden ? { hidden: true } : {}),
     });
   }
 
@@ -134,6 +136,62 @@ export async function saveSite(draft: SiteDraft): Promise<ActionState> {
 
   revalidatePath("/");
   revalidatePath("/admin");
+  revalidatePath("/admin/archives");
+  return { ok: true };
+}
+
+export async function unarchiveLinkAction(id: string): Promise<ActionState> {
+  if (!(await isAdmin())) return { error: "Not signed in." };
+
+  const data = await readData();
+  const target = data.links.find((l) => l.id === id);
+  if (!target) return { error: "Link not found." };
+
+  const expired = isLinkExpired(target);
+  const nextLinks = data.links.map((l) => {
+    if (l.id !== id) return l;
+    const copy = { ...l };
+    delete copy.archived;
+    if (expired) delete copy.expiresAt;
+    return copy;
+  });
+
+  try {
+    await writeData({
+      ...data,
+      links: nextLinks,
+      updatedAt: new Date().toISOString(),
+    });
+  } catch {
+    return { error: "Could not write to Blob storage. Check BLOB_READ_WRITE_TOKEN." };
+  }
+
+  revalidatePath("/");
+  revalidatePath("/admin");
+  revalidatePath("/admin/archives");
+  return { ok: true };
+}
+
+export async function deleteArchivedLinkAction(id: string): Promise<ActionState> {
+  if (!(await isAdmin())) return { error: "Not signed in." };
+
+  const data = await readData();
+  const nextLinks = data.links.filter((l) => l.id !== id);
+  if (nextLinks.length === data.links.length) return { error: "Link not found." };
+
+  try {
+    await writeData({
+      ...data,
+      links: nextLinks,
+      updatedAt: new Date().toISOString(),
+    });
+  } catch {
+    return { error: "Could not write to Blob storage. Check BLOB_READ_WRITE_TOKEN." };
+  }
+
+  revalidatePath("/");
+  revalidatePath("/admin");
+  revalidatePath("/admin/archives");
   return { ok: true };
 }
 
@@ -148,7 +206,7 @@ export async function unlockLink(
   }
   const data = await readData();
   const link = data.links.find((l) => l.id === id);
-  if (!link?.passwordHash || isLinkArchived(link)) {
+  if (!link?.passwordHash || link.hidden || isLinkArchived(link)) {
     return { error: "No such locked link." };
   }
   if (!verifyPassword(password, link.passwordHash)) {

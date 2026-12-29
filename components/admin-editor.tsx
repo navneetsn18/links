@@ -1,12 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { useState, useSyncExternalStore, useTransition } from "react";
 import { logout, saveSite, type SiteDraft } from "@/app/actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { isLinkArchived, isLinkExpired } from "@/lib/links";
+import { isLinkArchived } from "@/lib/links";
 
 export type EditorLink = {
   id: string;
@@ -18,6 +19,7 @@ export type EditorLink = {
   removePassword: boolean;
   expiresAt: string;
   archived: boolean;
+  hidden: boolean;
 };
 
 export type EditorState = {
@@ -120,16 +122,6 @@ export function AdminEditor({ initial }: { initial: EditorState }) {
     });
   }
 
-  function unarchiveLink(link: EditorLink) {
-    const currentNow = new Date();
-    setNow(currentNow);
-    const expired = isLinkExpired(link, currentNow);
-    patchLink(link.id, {
-      archived: false,
-      ...(expired ? { expiresAt: "" } : {}),
-    });
-  }
-
   function addLink() {
     setState((s) => ({
       ...s,
@@ -145,6 +137,7 @@ export function AdminEditor({ initial }: { initial: EditorState }) {
           removePassword: false,
           expiresAt: "",
           archived: false,
+          hidden: false,
         },
       ],
     }));
@@ -166,6 +159,7 @@ export function AdminEditor({ initial }: { initial: EditorState }) {
         removePassword: l.removePassword,
         expiresAt: l.expiresAt,
         archived: l.archived,
+        hidden: l.hidden,
       })),
     };
     startTransition(async () => {
@@ -232,6 +226,12 @@ export function AdminEditor({ initial }: { initial: EditorState }) {
           <p className="label-mono mt-2 tabular-nums text-rule-strong">
             {String(activeLinks.length).padStart(2, "0")} active
           </p>
+          <Link
+            href="/admin/archives"
+            className="label-mono mt-4 inline-block underline decoration-rule-strong underline-offset-4 transition-colors hover:text-signal hover:decoration-signal"
+          >
+            Archives ({String(archivedLinks.length).padStart(2, "0")})
+          </Link>
         </div>
 
         <div className="max-w-2xl">
@@ -239,7 +239,14 @@ export function AdminEditor({ initial }: { initial: EditorState }) {
             <div className="border border-dashed border-rule-strong px-6 py-12">
               <p className="label-mono">No active links</p>
               <p className="mt-3 text-sm text-muted-foreground">
-                Add an entry or unarchive one below to publish your index.
+                Add an entry or{" "}
+                <Link
+                  href="/admin/archives"
+                  className="underline decoration-rule-strong underline-offset-4 hover:text-signal"
+                >
+                  unarchive one
+                </Link>{" "}
+                to publish your index.
               </p>
             </div>
           ) : (
@@ -254,6 +261,7 @@ export function AdminEditor({ initial }: { initial: EditorState }) {
                   hydrated={hydrated}
                   onPatch={(patch) => patchLink(link.id, patch)}
                   onMove={(delta) => moveActive(i, delta)}
+                  onToggleHidden={() => patchLink(link.id, { hidden: !link.hidden })}
                   onArchive={() => patchLink(link.id, { archived: true })}
                   onRemove={() =>
                     setState((s) => ({
@@ -274,44 +282,6 @@ export function AdminEditor({ initial }: { initial: EditorState }) {
           >
             Add link
           </Button>
-        </div>
-      </section>
-
-      <section className="grid gap-x-8 gap-y-8 border-t border-rule pt-8 lg:grid-cols-[11rem_1fr]">
-        <div>
-          <p className="label-mono">Archives</p>
-          <p className="label-mono mt-2 tabular-nums text-rule-strong">
-            {String(archivedLinks.length).padStart(2, "0")} archived
-          </p>
-        </div>
-
-        <div className="max-w-2xl">
-          {archivedLinks.length === 0 ? (
-            <div className="border border-dashed border-rule-strong px-6 py-12">
-              <p className="label-mono">Archive empty</p>
-              <p className="mt-3 text-sm text-muted-foreground">
-                Links that pass their expiry date or are manually archived appear here.
-              </p>
-            </div>
-          ) : (
-            <div className="flex flex-col divide-y divide-rule">
-              {archivedLinks.map((link) => (
-                <ArchivedLinkRow
-                  key={link.id}
-                  link={link}
-                  now={now}
-                  hydrated={hydrated}
-                  onUnarchive={() => unarchiveLink(link)}
-                  onRemove={() =>
-                    setState((s) => ({
-                      ...s,
-                      links: s.links.filter((l) => l.id !== link.id),
-                    }))
-                  }
-                />
-              ))}
-            </div>
-          )}
         </div>
       </section>
 
@@ -354,6 +324,7 @@ function LinkEditor({
   hydrated,
   onPatch,
   onMove,
+  onToggleHidden,
   onArchive,
   onRemove,
 }: {
@@ -364,6 +335,7 @@ function LinkEditor({
   hydrated: boolean;
   onPatch: (patch: Partial<EditorLink>) => void;
   onMove: (delta: number) => void;
+  onToggleHidden: () => void;
   onArchive: () => void;
   onRemove: () => void;
 }) {
@@ -374,6 +346,9 @@ function LinkEditor({
       <div className="flex items-center justify-between gap-4">
         <p className="label-mono tabular-nums">
           {String(index + 1).padStart(3, "0")}
+          {link.hidden ? (
+            <span className="ml-3 text-muted-foreground">Hidden</span>
+          ) : null}
           {locked ? <span className="ml-3 text-signal">Locked</span> : null}
           {hydrated && link.expiresAt ? (
             <span className="ml-3 text-muted-foreground">
@@ -388,6 +363,13 @@ function LinkEditor({
           <IconButton label="Move down" disabled={isLast} onClick={() => onMove(1)}>
             ↓
           </IconButton>
+          <button
+            type="button"
+            onClick={onToggleHidden}
+            className="h-7 border border-rule px-2 text-xs leading-none transition-colors hover:border-foreground"
+          >
+            {link.hidden ? "Unhide" : "Hide"}
+          </button>
           <button
             type="button"
             onClick={onArchive}
@@ -489,69 +471,6 @@ function LinkEditor({
               Remove password and make this link public
             </label>
           ) : null}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function ArchivedLinkRow({
-  link,
-  now,
-  hydrated,
-  onUnarchive,
-  onRemove,
-}: {
-  link: EditorLink;
-  now: Date;
-  hydrated: boolean;
-  onUnarchive: () => void;
-  onRemove: () => void;
-}) {
-  const locked = link.removePassword ? false : link.hasPassword || Boolean(link.newPassword);
-  const expired = isLinkExpired(link, now);
-
-  return (
-    <div className="py-5">
-      <div className="flex items-start justify-between gap-4">
-        <div className="min-w-0 flex-1">
-          <p className="label-mono">
-            <span className={expired ? "text-signal" : "text-muted-foreground"}>
-              {expired ? "Expired" : "Archived"}
-            </span>
-            {locked ? <span className="ml-3 text-signal">Locked</span> : null}
-            {hydrated && link.expiresAt ? (
-              <span className="ml-3 text-muted-foreground">
-                {expired ? "Ended" : "Expires"} {formatExpiry(link.expiresAt)}
-              </span>
-            ) : null}
-          </p>
-          <p className="mt-2 truncate text-base font-medium tracking-tight">
-            {link.label || "Untitled link"}
-          </p>
-          {link.note ? (
-            <p className="mt-1 whitespace-pre-line wrap-break-word text-sm text-muted-foreground">
-              {link.note}
-            </p>
-          ) : null}
-          <p className="mt-1 truncate font-mono text-xs text-muted-foreground">
-            {link.url || "No URL"}
-          </p>
-        </div>
-
-        <div className="flex shrink-0 items-center gap-1">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={onUnarchive}
-            className="h-7 rounded-[3px] px-2.5 text-xs active:translate-y-px"
-          >
-            Unarchive
-          </Button>
-          <IconButton label="Remove link" onClick={onRemove} destructive>
-            ×
-          </IconButton>
         </div>
       </div>
     </div>

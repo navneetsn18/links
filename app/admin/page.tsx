@@ -44,6 +44,7 @@ export default async function AdminPage() {
       removePassword: false,
       expiresAt: l.expiresAt ?? "",
       archived: Boolean(l.archived),
+      hidden: Boolean(l.hidden),
     })),
   };
 
