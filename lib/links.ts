@@ -4,6 +4,8 @@ export type StoredLink = {
   url: string;
   note: string;
   passwordHash?: string;
+  expiresAt?: string;
+  archived?: boolean;
 };
 
 export type PublicLink = {
@@ -15,13 +17,36 @@ export type PublicLink = {
   locked: boolean;
 };
 
-/** Strips the URL and hash from locked links so neither reaches the client. */
-export function toPublicLinks(links: StoredLink[]): PublicLink[] {
-  return links.map((link) => ({
-    id: link.id,
-    label: link.label,
-    note: link.note,
-    locked: Boolean(link.passwordHash),
-    ...(link.passwordHash ? {} : { url: link.url }),
-  }));
+/** Returns true when a link's expiry timestamp has passed. */
+export function isLinkExpired(
+  link: Pick<StoredLink, "expiresAt">,
+  now: Date = new Date(),
+): boolean {
+  if (!link.expiresAt) return false;
+  const expiry = new Date(link.expiresAt).getTime();
+  return !Number.isNaN(expiry) && expiry <= now.getTime();
+}
+
+/** Returns true when a link is manually archived or past its expiry timestamp. */
+export function isLinkArchived(
+  link: Pick<StoredLink, "archived" | "expiresAt">,
+  now: Date = new Date(),
+): boolean {
+  return Boolean(link.archived) || isLinkExpired(link, now);
+}
+
+/** Strips archived/expired links, and strips URL and hash from locked links. */
+export function toPublicLinks(
+  links: StoredLink[],
+  now: Date = new Date(),
+): PublicLink[] {
+  return links
+    .filter((link) => !isLinkArchived(link, now))
+    .map((link) => ({
+      id: link.id,
+      label: link.label,
+      note: link.note,
+      locked: Boolean(link.passwordHash),
+      ...(link.passwordHash ? {} : { url: link.url }),
+    }));
 }

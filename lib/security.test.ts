@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { constantTimeEquals, hashPassword, tokenFor, verifyPassword } from "./password.ts";
-import { toPublicLinks } from "./links.ts";
+import { isLinkArchived, toPublicLinks } from "./links.ts";
 
 test("verifyPassword accepts the right password and rejects the rest", () => {
   const hash = hashPassword("correct horse battery staple");
@@ -42,4 +42,43 @@ test("locked links never expose their URL or hash to the client", () => {
   assert.equal("url" in locked, false);
   assert.equal(JSON.stringify(locked).includes("example.com/b"), false);
   assert.equal(JSON.stringify(locked).includes("scrypt"), false);
+});
+
+test("archived and expired links are excluded from public links", () => {
+  const now = new Date("2026-12-29T12:00:00.000Z");
+  const links = [
+    { id: "live", label: "Live", url: "https://example.com/live", note: "" },
+    {
+      id: "future",
+      label: "Future",
+      url: "https://example.com/future",
+      note: "",
+      expiresAt: "2026-12-30T12:00:00.000Z",
+    },
+    {
+      id: "expired",
+      label: "Expired",
+      url: "https://example.com/expired",
+      note: "",
+      expiresAt: "2026-12-28T12:00:00.000Z",
+    },
+    {
+      id: "manual",
+      label: "Manual",
+      url: "https://example.com/manual",
+      note: "",
+      archived: true,
+    },
+  ];
+
+  assert.equal(isLinkArchived(links[0], now), false);
+  assert.equal(isLinkArchived(links[1], now), false);
+  assert.equal(isLinkArchived(links[2], now), true);
+  assert.equal(isLinkArchived(links[3], now), true);
+
+  const visible = toPublicLinks(links, now);
+  assert.deepEqual(
+    visible.map((l) => l.id),
+    ["live", "future"],
+  );
 });

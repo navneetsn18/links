@@ -29,6 +29,7 @@ export default async function AdminPage() {
 
   const data = await readData();
   const initial: EditorState = {
+    now: new Date().toISOString(),
     name: data.name,
     role: data.role,
     location: data.location,
@@ -41,6 +42,8 @@ export default async function AdminPage() {
       hasPassword: Boolean(l.passwordHash),
       newPassword: "",
       removePassword: false,
+      expiresAt: l.expiresAt ?? "",
+      archived: Boolean(l.archived),
     })),
   };
 

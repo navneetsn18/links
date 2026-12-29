@@ -12,6 +12,7 @@ import {
   rateLimit,
   verifyPassword,
 } from "@/lib/auth";
+import { isLinkArchived } from "@/lib/links";
 import { readData, writeData, type LinkItem, type SiteData } from "@/lib/site-data";
 
 async function clientKey(scope: string): Promise<string> {
@@ -53,6 +54,8 @@ export type LinkDraft = {
   note: string;
   newPassword: string;
   removePassword: boolean;
+  expiresAt: string;
+  archived: boolean;
 };
 
 export type SiteDraft = {
@@ -93,7 +96,25 @@ export async function saveSite(draft: SiteDraft): Promise<ActionState> {
         ? hashPassword(newPassword)
         : prior?.passwordHash;
 
-    links.push({ id, label, url, note: row.note.trim(), ...(passwordHash ? { passwordHash } : {}) });
+    const rawExpiry = row.expiresAt.trim();
+    let expiresAt: string | undefined;
+    if (rawExpiry) {
+      const parsed = new Date(rawExpiry);
+      if (Number.isNaN(parsed.getTime())) {
+        return { error: `"${label}" has an invalid expiry date.` };
+      }
+      expiresAt = parsed.toISOString();
+    }
+
+    links.push({
+      id,
+      label,
+      url,
+      note: row.note.trim(),
+      ...(passwordHash ? { passwordHash } : {}),
+      ...(expiresAt ? { expiresAt } : {}),
+      ...(row.archived ? { archived: true } : {}),
+    });
   }
 
   const data: SiteData = {
@@ -127,7 +148,9 @@ export async function unlockLink(
   }
   const data = await readData();
   const link = data.links.find((l) => l.id === id);
-  if (!link?.passwordHash) return { error: "No such locked link." };
+  if (!link?.passwordHash || isLinkArchived(link)) {
+    return { error: "No such locked link." };
+  }
   if (!verifyPassword(password, link.passwordHash)) {
     return { error: "Incorrect password." };
   }
